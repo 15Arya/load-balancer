@@ -53,7 +53,6 @@ We sent 1,000 requests from 8 client threads, with server 0 made slow on purpose
 
 - Failed requests are not retried on another server. Retrying, and marking a server as down on its first failed connection, would avoid most of the failures above.
 - Each server keeps its own files, so a download can fail if the file was uploaded to a different server.
-- If a file is uploaded while someone else is downloading it, the download can be cut short, because the server overwrites the file in place. The load test does both at once, so a few `connection lost during GET` messages are expected.
 - Everything ran on one machine.
 
 ## Run it
@@ -68,34 +67,13 @@ cd load-balancer
 make
 ```
 
-**2. Create `config.json`** for the load balancer:
-
-```bash
-cat > config.json <<'EOF'
-{
-  "server": { "ip": "127.0.0.1", "port": 9000, "server_threads": 4, "client_threads": 8 },
-  "load_balancer": {
-    "ip": "127.0.0.1",
-    "port": 8000,
-    "health_interval_ms": 1000,
-    "backends": [
-      { "ip": "127.0.0.1", "port": 9001 },
-      { "ip": "127.0.0.1", "port": 9002 },
-      { "ip": "127.0.0.1", "port": 9003 },
-      { "ip": "127.0.0.1", "port": 9004 }
-    ]
-  }
-}
-EOF
-```
-
-**3. Start the four servers**
+**2. Start the four servers**
 
 ```bash
 bash start_backends.sh fcfs
 ```
 
-**4. Start the load balancer** in a second terminal, in the same folder:
+**3. Start the load balancer** in a second terminal, in the same folder:
 
 ```bash
 ./lb --config config.json --algo least-conn --health-log my_health.log
@@ -103,13 +81,15 @@ bash start_backends.sh fcfs
 
 Use `--algo least-queue` to try the other algorithm.
 
-**5. Send requests** from a third terminal:
+**4. Send requests** from a third terminal:
 
 ```bash
 ./client load ./workload --requests 1000 --config lb_config.json
 ```
 
-**6. Stop:** press Ctrl+C in the load balancer's terminal to see the count for each server. Then stop the servers with `pkill -x server`, which stops every program named exactly `server`.
+**5. Stop:** press Ctrl+C in the load balancer's terminal to see the count for each server. Then stop the servers with `pkill -x server`, which stops every program named exactly `server`.
+
+**Compare both algorithms in one go:** run `bash run_lb_experiments.sh`. It starts and stops everything by itself and saves the results in `results_lb/`. It also stops any other program named exactly `server`.
 
 To send a single file, use `./client put <path> --config lb_config.json`, or `./client get <name> --config lb_config.json` to download one.
 
@@ -122,9 +102,11 @@ To send a single file, use `./client put <path> --config lb_config.json`, or `./
 | [`src/client.cpp`](src/client.cpp) | Client and load generator |
 | [`include/`](include) | Config, protocol and queue headers |
 | [`workload/`](workload) | Test files from 2 KB to 150 KB |
+| [`config.json`](config.json) | Load balancer settings |
 | `config_9001.json` to `config_9004.json` | Settings for each server |
 | [`lb_config.json`](lb_config.json) | Client settings that point to the load balancer |
 | `health*.log` | Health check logs |
+| [`run_lb_experiments.sh`](run_lb_experiments.sh) | Compares both algorithms |
 | [`figs.py`](figs.py) | Draws the charts |
 
 **Health log format:** `timestamp,backend,status,rtt_ms,queue_depth`, with the timestamp in milliseconds.

@@ -3,6 +3,8 @@
 #include <vector>
 #include <stdexcept>
 #include <sstream> 
+#include <fstream>
+#include <memory>
 #include <sys/socket.h>
 
 struct Request {
@@ -23,6 +25,10 @@ struct Request {
     int request_id = 0;
 
     std::vector<char> leftover;
+
+    // GET only: opened in the first round and kept open, so every round reads
+    // the same version of the file even if a PUT replaces it meanwhile
+    std::shared_ptr<std::ifstream> file;
 };
 
 inline std::string read_line(int fd, std::vector<char>& leftover) {

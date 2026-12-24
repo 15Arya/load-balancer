@@ -19,19 +19,19 @@ with open('config_9001_slow.json', 'w') as f:
 "
 
 start_backends() {
-    pkill -9 server 2>/dev/null
+    pkill -9 -x server 2>/dev/null
     sleep 1
 
-    ./server --sched fcfs --file ./files_9001 \ --config config_9001_slow.json &
+    ./server --sched fcfs --file ./files_9001 --config config_9001_slow.json &
     echo "backend 0 started SLOW (pid=$!) 1 thread"
 
-    ./server --sched fcfs --file ./files_9002 \ --config config_9002.json &
+    ./server --sched fcfs --file ./files_9002 --config config_9002.json &
     echo "backend 1 started (pid=$!) 4 threads"
 
-    ./server --sched fcfs --file ./files_9003 \ --config config_9003.json &
+    ./server --sched fcfs --file ./files_9003 --config config_9003.json &
     echo "backend 2 started (pid=$!) 4 threads"
 
-    ./server --sched fcfs --file ./files_9004 \ --config config_9004.json &
+    ./server --sched fcfs --file ./files_9004 --config config_9004.json &
     echo "backend 3 started (pid=$!) 4 threads"
 }
 
@@ -49,7 +49,7 @@ run_lb_one() {
     
     kill -9 "$lb_pid" 2>/dev/null
     sleep 1
-    ./lb --config "$CONFIG" \ --algo "$algo" \ --health-log "$health" \ > "$log" 2>&1 &
+    ./lb --config "$CONFIG" --algo "$algo" --health-log "$health" > "$log" 2>&1 &
     local lb_pid=$!
     echo "lb started (pid=$lb_pid) algo=$algo"
     sleep 3
@@ -61,7 +61,7 @@ run_lb_one() {
     fi
     
     echo "running $REQUESTS requests through lb..."
-    ./client load "$WORKLOAD_DIR" \ --requests "$REQUESTS" \ --config "$LB_CONFIG"
+    ./client load "$WORKLOAD_DIR" --requests "$REQUESTS" --config "$LB_CONFIG"
     echo "client done"
     sleep 2
 
@@ -70,9 +70,9 @@ run_lb_one() {
     kill -9 "$lb_pid" 2>/dev/null
     wait "$lb_pid" 2>/dev/null
 
-    pkill -SIGTERM server 2>/dev/null
+    pkill -SIGTERM -x server 2>/dev/null
     sleep 2
-    pkill -9 server 2>/dev/null
+    pkill -9 -x server 2>/dev/null
 
     echo "results saved to $log"
     echo ""

@@ -54,19 +54,25 @@ void serve_get(Request& req, const std::string& file_dir, Scheduler& sched, Poli
             return;
         }
 
-        req.bytes = st.st_size;
-        req.bytes_remaining = st.st_size;
+        req.file = std::make_shared<std::ifstream>(filepath, std::ios::binary);
+        if (!req.file->is_open()) {
+            send_err(req.client_fd, "cannot open file");
+            close(req.client_fd);
+            return;
+        }
+
+        // take the size from the open file, not from stat(): a PUT may have
+        // replaced the file in between
+        req.file->seekg(0, std::ios::end);
+        req.bytes = req.file->tellg();
+        req.bytes_remaining = req.bytes;
         req.file_offset = 0;
         req.start_ns = now_ns();
         send_ok(req.client_fd, req.bytes);
     }
 
-    std::ifstream file(filepath);
-    if (!file.is_open()) {
-        send_err(req.client_fd, "cannot open file");
-        close(req.client_fd);
-        return;
-    }
+    std::ifstream& file = *req.file;
+    file.clear();
     file.seekg(req.file_offset);
     size_t allowance = 0;
     if (policy == Policy::FCFS || policy == Policy::SJF) {
@@ -129,9 +135,9 @@ void serve_get(Request& req, const std::string& file_dir, Scheduler& sched, Poli
             break;
         }
     }
-    file.close();
 
     if (done) {
+        req.file.reset();
         req.finish_ns = now_ns();
         close(req.client_fd);
     } else {
@@ -183,7 +189,10 @@ void serve_put(Request& req, const std::string& file_dir) {
         std::lock_guard<std::mutex> flock(get_file_mutex(req.filename));
 
         std::string filepath = file_dir + "/" + req.filename;
-        std::ofstream file(filepath, std::ios::binary);
+        // write to a temporary file, then rename it into place, so a GET never
+        // sees a half-written file
+        std::string tmppath = file_dir + "/." + req.filename + ".tmp";
+        std::ofstream file(tmppath, std::ios::binary);
 
         if (!file.is_open()) {
             send_err(req.client_fd, "cannot create file");
@@ -193,6 +202,16 @@ void serve_put(Request& req, const std::string& file_dir) {
 
         file.write(body.data(), body.size());
         file.close();
+
+        std::error_code ec;
+        if (file) fs::rename(tmppath, filepath, ec);
+        if (!file || ec) {
+            std::error_code ignored;
+            fs::remove(tmppath, ignored);
+            send_err(req.client_fd, "cannot save file");
+            close(req.client_fd);
+            return;
+        }
     }
 
     send_ok(req.client_fd, 0);
